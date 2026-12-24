@@ -11,10 +11,10 @@ const lista = (...l: [string, number, number?, string?][]): Cobranca[] =>
 
 /** Uma linha por cobrança, para o teste contar a história. */
 const conta = (e: Lancamento[], l: Cobranca[], r?: Respostas, m?: Memoria) => {
-  const x = casa(e, l, r, m)
+  const x = casa(e, l, { respostas: r, memoria: m })
   const pagos = Object.fromEntries(x.pagos.map((p) => [p.cobranca.nome, p.porque || 'pagou']))
   const talvez = x.duvidas.map((d) => `${d.pagador}: ${d.opcoes[0].cobrancas.map((c) => c.nome).join(' + ')} (${d.opcoes[0].porque})`)
-  return { pagos, talvez, fora: x.fora.length, avisos: [...x.avisos.values()] }
+  return JSON.parse(JSON.stringify({ pagos, talvez, fora: x.fora.length, avisos: [...x.avisos.values()] }).replace(/\u00a0/g, ' '))
 }
 
 describe('nome do pagador em cada banco', () => {
@@ -63,7 +63,7 @@ describe('cruzamento', () => {
   it('valor menor nunca dá baixa', () => {
     const r = conta(extrato([10, 100, 'PIX RECEBIDO MARIA PEIXOTO']), lista(['Maria Peixoto', 150, 10]))
     expect(r.pagos).toEqual({})
-    expect(r.talvez).toEqual(['Maria Peixoto: Maria Peixoto (Pagou R$ 50,00 a menos)'])
+    expect(r.talvez).toEqual(['Maria Peixoto: Maria Peixoto (Falta R$ 50,00)'])
   })
 
   it('o marido que paga pela esposa vira pergunta', () => {
@@ -109,7 +109,7 @@ describe('cruzamento', () => {
 
   it('Pix devolvido não conta como pagamento', () => {
     const r = conta(extrato([10, 150, 'PIX RECEBIDO MARIA PEIXOTO'], [10, -150, 'PIX DEVOLVIDO MARIA PEIXOTO']), lista(['Maria Peixoto', 150, 10]))
-    expect(r).toMatchObject({ pagos: {}, talvez: [] })
+    expect(r).toMatchObject({ pagos: {}, talvez: [], avisos: ['Caiu em 10/12 e foi devolvido'] })
   })
 
   it('o pagamento do mês passado não quita o deste mês, mas aparece como aviso', () => {
@@ -122,6 +122,13 @@ describe('cruzamento', () => {
     const l = lista(['Maria Peixoto', 150, 10])
     expect(conta(e, l, new Map([[0, [0]]])).pagos).toEqual({ 'Maria Peixoto': 'pagou' })
     expect(conta(e, l, new Map([[0, []]]))).toMatchObject({ pagos: {}, talvez: [] })
+  })
+
+  it('"não é" tira a sugestão e passa para a próxima', () => {
+    const e = extrato([10, 150, 'PIX RECEBIDO CARLOS PEIXOTO'])
+    const l = lista(['Maria Peixoto', 150, 10], ['João Reis', 150, 10])
+    const { duvidas } = casa(e, l, { recusas: new Map([[0, new Set([0])]]) })
+    expect(duvidas[0].opcoes.map((o) => o.cobrancas[0].nome)).toEqual(['João Reis'])
   })
 
   it('dinheiro que não é da lista fica de fora, e saída nunca paga conta', () => {

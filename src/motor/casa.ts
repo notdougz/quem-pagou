@@ -43,6 +43,9 @@ export interface Resultado {
 /** Resposta da pessoa para uma linha do extrato: de quem é, ou de ninguém da lista. */
 export type Respostas = Map<number, number[]>
 
+/** "Não é": a cobrança que a pessoa recusou para aquela linha. */
+export type Recusas = Map<number, Set<number>>
+
 /** Quem pagou por quem em outro mês: "carlos souza" costuma pagar a conta de "maria souza". */
 export type Memoria = Record<string, string>
 
@@ -73,7 +76,13 @@ const cedoDemais = (l: Lancamento, c: Cobranca) => c.vence !== null && l.dia !==
 
 const distancia = (l: Lancamento, c: Cobranca) => (c.vence !== null && l.dia !== null ? Math.abs(l.dia - c.vence) : 0)
 
-export function casa(extrato: Lancamento[], lista: Cobranca[], respostas: Respostas = new Map(), memoria: Memoria = {}): Resultado {
+export interface JaSei {
+  respostas?: Respostas
+  recusas?: Recusas
+  memoria?: Memoria
+}
+
+export function casa(extrato: Lancamento[], lista: Cobranca[], { respostas = new Map(), recusas = new Map(), memoria = {} }: JaSei = {}): Resultado {
   const nomesDaLista = lista.map((c) => palavras(c.nome))
   const cliente = nomesDaLista.map((p, i) => chaveDoNome(p) + lista[i].documento)
   const abertas = new Set(lista.map((c) => c.id))
@@ -81,10 +90,13 @@ export function casa(extrato: Lancamento[], lista: Cobranca[], respostas: Respos
   const indice = new Map(lista.map((c, i) => [c.id, i]))
   const pagos: Pago[] = []
 
-  const creditos: Credito[] = tiraDevolvidos(extrato).map((l) => {
+  const prepara = (l: Lancamento): Credito => {
     const pagador = lePagador(l.texto)
     return { l, pagador, livre: true, nomes: semelhancas(pagador, lista, nomesDaLista, memoria) }
-  })
+  }
+  const { validas, devolvidas } = tiraDevolvidos(extrato)
+  const creditos = validas.map(prepara)
+  const recusou = (u: Credito, c: Cobranca) => !!recusas.get(u.l.id)?.has(c.id)
 
   const baixa = (cobrancas: Cobranca[], usados: Credito[], porque: string, confirmado = false) => {
     for (const c of cobrancas) {
@@ -103,7 +115,7 @@ export function casa(extrato: Lancamento[], lista: Cobranca[], respostas: Respos
     if (escolhidas.length) baixa(escolhidas, [u], diferenca(u.l.valor, escolhidas), true)
   }
 
-  const certas = (u: Credito) => lista.filter((c) => abertas.has(c.id) && u.nomes.get(c.id)?.nivel === 'certo')
+  const certas = (u: Credito) => lista.filter((c) => abertas.has(c.id) && !recusou(u, c) && u.nomes.get(c.id)?.nivel === 'certo')
 
   // 2. Nome e valor fecham. Cada grupo de créditos e cobranças ligados entre si é resolvido junto.
   const liga = (u: Credito) =>
@@ -134,12 +146,15 @@ export function casa(extrato: Lancamento[], lista: Cobranca[], respostas: Respos
   // 4. O que sobrou vira pergunta, se houver para quem perguntar.
   const sobraram = lista.filter((c) => abertas.has(c.id))
   const avisos = new Map<number, string>()
+  for (const u of devolvidas.map(prepara))
+    for (const c of sobraram)
+      if (u.l.valor === c.valor && u.nomes.get(c.id)?.nivel === 'certo') avisos.set(c.id, `Caiu${u.l.dia ? ` em ${emDiaMes(u.l.dia)}` : ''} e foi devolvido`)
   const fora: Lancamento[] = []
   const perguntas: { u: Credito; opcoes: Avaliada[] }[] = []
   for (const u of creditos.filter((u) => u.livre)) {
     for (const c of sobraram)
       if (cedoDemais(u.l, c) && u.nomes.get(c.id)?.nivel === 'certo') avisos.set(c.id, `Caiu ${emReais(u.l.valor)} em ${emDiaMes(u.l.dia!)}`)
-    const opcoes = opcoesPara(u, sobraram, nomesDaLista, indice)
+    const opcoes = opcoesPara(u, sobraram.filter((c) => !recusou(u, c)), nomesDaLista, indice)
     if (opcoes.length) perguntas.push({ u, opcoes })
     else fora.push(u.l)
   }
@@ -155,7 +170,7 @@ export function casa(extrato: Lancamento[], lista: Cobranca[], respostas: Respos
 }
 
 /** Pix devolvido não é pagamento: a saída com "devolução" anula a entrada de mesmo valor que veio antes. */
-function tiraDevolvidos(extrato: Lancamento[]): Lancamento[] {
+function tiraDevolvidos(extrato: Lancamento[]): { validas: Lancamento[]; devolvidas: Lancamento[] } {
   const entradas = extrato.filter((l) => l.valor > 0 && !ehDevolucao(l.texto))
   const anuladas = new Set<Lancamento>()
   for (const s of extrato) {
@@ -169,7 +184,7 @@ function tiraDevolvidos(extrato: Lancamento[]): Lancamento[] {
     const alvo = parecidas.at(-1)?.e ?? (iguais.length === 1 ? iguais[0] : undefined)
     if (alvo) anuladas.add(alvo)
   }
-  return entradas.filter((e) => !anuladas.has(e))
+  return { validas: entradas.filter((e) => !anuladas.has(e)), devolvidas: [...anuladas] }
 }
 
 function semelhancas(p: Pagador, lista: Cobranca[], nomes: string[][], memoria: Memoria): Map<number, Semelhanca> {
@@ -260,7 +275,8 @@ function opcoesPara(u: Credito, abertas: Cobranca[], nomes: string[][], indice: 
     const valorFecha = valor === 'igual' || valor === 'juros'
     const perto = 1 - Math.min(distancia(u.l, c), 60) / 60
     if (s?.nivel === 'certo') {
-      const porque = valorFecha ? 'Existe mais de uma pessoa com esse nome' : diferenca(u.l.valor, [c])
+      const falta = c.valor - u.l.valor
+      const porque = valorFecha ? 'Existe mais de uma pessoa com esse nome' : falta > 0 ? `Falta ${emReais(falta)}` : diferenca(u.l.valor, [c])
       saida.push({ cobrancas: [c], porque, peloNome: true, nota: 100 + s.casadas * 5 + (valorFecha ? 30 : 0) + perto })
     } else if (valorFecha) {
       if (s?.primeiro && !s.briga) saida.push({ cobrancas: [c], porque: 'Mesmo primeiro nome e mesmo valor', peloNome: true, nota: 80 + s.casadas * 5 + perto })

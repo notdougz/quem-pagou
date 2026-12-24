@@ -42,6 +42,28 @@ O teste em `test/sorteio.test.ts` inventa mil comércios, com o Pix escrito do j
 
 Os 20 erros são, quase todos, dois xarás com o mesmo valor. São dados inventados, não extratos reais: confira antes de cobrar alguém.
 
+## Usar na sua empresa
+
+Pode copiar, mudar e usar em sistema fechado, de graça. A licença é MIT.
+
+**Ter a sua cópia.** `npm run build` gera um site parado em `dist/`. Ele roda em qualquer hospedagem ou servidor interno: não precisa de banco de dados, chave nem servidor de aplicação. Fora da raiz do domínio, use `npx vite build --base=/sua-pasta/`.
+
+Duas coisas para acertar na cópia: o endereço em `index.html`, que é `quempagou.techdoug.com`, e as regras de segurança. Elas estão em `public/.htaccess`, que só o Apache e o LiteSpeed leem. Em Nginx, IIS ou CDN, repita aqueles cabeçalhos na configuração.
+
+**Encaixar no seu sistema.** A conferência fica em `src/motor` e a leitura de arquivo em `src/ler`. Só o PDF usa biblioteca de fora:
+
+```ts
+import { leArquivo } from './ler/arquivo'
+import { leExtrato, leLista } from './ler/texto'
+import { casa } from './motor/casa'
+
+const extrato = leExtrato(await leArquivo(arquivo)) // OFX, CSV, Excel ou PDF
+const lista = leLista('Larissa Moura 150,00\nTiago Nogueira 150,00', extrato)
+const { pagos, duvidas, faltam } = casa(extrato, lista)
+```
+
+`duvidas` é o que precisa de uma pessoa. Dar baixa nelas sem perguntar estraga a conta. O exemplo é testado em `test/encaixe.test.ts`.
+
 ## Rodar na sua máquina
 
 ```sh

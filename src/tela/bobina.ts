@@ -7,8 +7,8 @@ import { cria, visto } from './dom'
 const sinal = (v: number) => (v < 0 ? '-' : '') + emReais(Math.abs(v)).replace(/R\$\s/, '')
 
 /** O extrato impresso, com a marca da caneta em cada linha que já tem dono. */
-export function bobina(extrato: Lancamento[], r: Resultado): HTMLElement {
-  const pagos = new Set(r.pagos.flatMap((p) => p.lancamentos.map((l) => l.id)))
+export function bobina(extrato: Lancamento[], r: Resultado, partes: Lancamento[] = []): HTMLElement {
+  const pagos = new Set([...r.pagos.flatMap((p) => p.lancamentos), ...partes].map((l) => l.id))
   const duvidas = new Set(r.duvidas.map((d) => d.lancamento.id))
   const ol = cria('ol', { className: 'linhas' })
   for (const l of extrato) {

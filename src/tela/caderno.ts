@@ -1,17 +1,29 @@
 import { emDiaMes } from '../ler/data'
 import { emReais } from '../ler/dinheiro'
 import type { Duvida, Pago, Resultado } from '../motor/casa'
-import type { Cobranca } from '../tipos'
+import type { Cobranca, Lancamento } from '../tipos'
 import { botao, cria } from './dom'
 
 export interface Acoes {
   baixa: (lancamento: number, cobrancas: number[]) => void
   recusa: (lancamento: number, cobrancas: number[]) => void
   desfaz: (lancamentos: number[]) => void
+  parte: (lancamento: number, cobranca: number) => void
+  desfazParte: (cobranca: number) => void
   baixaTodas: (duvidas: Duvida[]) => void
 }
 
-const soma = (l: Cobranca[]) => l.reduce((s, c) => s + c.valor, 0)
+export interface Vista {
+  /** Último dia do extrato: quem vence depois dele ainda não está devendo. */
+  fim: number
+  /** Quem acabou de ser riscado, para a caneta passar. */
+  novos: Set<number>
+  partes: Map<number, Lancamento[]>
+  /** Quantos pagos sobem para o começo. No exemplo, a risca precisa aparecer na primeira tela do celular. */
+  noAlto: number
+}
+
+const soma = (l: { valor: number }[]) => l.reduce((s, c) => s + c.valor, 0)
 const pessoas = (n: number) => (n === 1 ? '1 pessoa' : `${n} pessoas`)
 const nomes = (l: Cobranca[]) => l.map((c) => c.nome).join(' e ')
 const alguem = (t: string) => t || 'alguém sem nome no extrato'
@@ -29,8 +41,7 @@ export function separa(r: Resultado) {
   return { naLinha, soltas, faltam }
 }
 
-/** `fim` é o último dia do extrato: quem vence depois dele ainda não está devendo. */
-export function caderno(r: Resultado, fim: number, novos: Set<number>, acoes: Acoes): DocumentFragment {
+export function caderno(r: Resultado, vista: Vista, acoes: Acoes): DocumentFragment {
   const { naLinha, soltas, faltam } = separa(r)
   const perguntas = [...new Set(naLinha.values())]
   const tudo = document.createDocumentFragment()
@@ -42,9 +53,14 @@ export function caderno(r: Resultado, fim: number, novos: Set<number>, acoes: Ac
     folha.append(
       cria('li', { className: 'todas' }, botao(`Dar baixa nas ${seguras.length} sugestões`, 'leve', () => acoes.baixaTodas(seguras))),
     )
-  for (const d of perguntas) folha.append(linhaDeDuvida(d, acoes))
-  for (const c of faltam) folha.append(linhaDeFalta(c, fim, r.avisos.get(c.id)))
-  r.pagos.forEach((p, i) => folha.append(linhaPaga(p, i, novos.has(p.cobranca.id), acoes)))
+  const alto = r.pagos.filter((p) => !p.confirmado).slice(0, vista.noAlto)
+  const paga = (p: Pago, i: number) => linhaPaga(p, i, vista.novos.has(p.cobranca.id), acoes)
+  folha.append(
+    ...alto.map(paga),
+    ...perguntas.map((d) => linhaDeDuvida(d, acoes)),
+    ...faltam.map((c) => linhaDeFalta(c, vista, acoes, r.avisos.get(c.id))),
+    ...r.pagos.filter((p) => !alto.includes(p)).map((p, i) => paga(p, i + alto.length)),
+  )
   tudo.append(folha)
   if (soltas.length) tudo.append(semDono(soltas, r.faltam, acoes))
   return tudo
@@ -63,7 +79,18 @@ function placar(faltam: Cobranca[], duvidas: number): HTMLElement {
 const linha = (classe: string, c: Cobranca, lancamentos: number[], ...resto: (Node | string | false)[]) =>
   cria('li', { className: classe, dados: { linhas: lancamentos.join(' ') } }, ...resto, cria('span', { className: 'valor' }, emReais(c.valor)))
 
-function linhaDeFalta(c: Cobranca, fim: number, aviso?: string) {
+function linhaDeFalta(c: Cobranca, { fim, partes }: Vista, acoes: Acoes, aviso?: string) {
+  const parte = partes.get(c.id)
+  if (parte) {
+    const nota = `Já pagou ${emReais(soma(parte))}. Falta este resto.`
+    return linha(
+      'falta',
+      c,
+      parte.map((l) => l.id),
+      cria('span', { className: 'nome' }, c.nome),
+      cria('span', { className: 'nota' }, nota, botao('desfazer', 'desfazer', () => acoes.desfazParte(c.id))),
+    )
+  }
   const vence = c.vence === null ? '' : `${c.vence > fim ? 'Vence' : 'Venceu'} em ${emDiaMes(c.vence)}`
   return linha('falta', c, [], cria('span', { className: 'nome' }, c.nome), cria('span', { className: 'nota' }, aviso ?? vence))
 }
@@ -87,7 +114,8 @@ function linhaDeDuvida(d: Duvida, acoes: Acoes) {
   const o = d.opcoes[0]
   const { valor, dia, id } = d.lancamento
   const ids = o.cobrancas.map((c) => c.id)
-  const menos = valor < soma(o.cobrancas)
+  const resto = soma(o.cobrancas) - valor
+  const menos = resto > 0
   const quando = dia === null ? '' : ` em ${emDiaMes(dia)}`
   return cria(
     'li',
@@ -101,8 +129,9 @@ function linhaDeDuvida(d: Duvida, acoes: Acoes) {
       cria(
         'div',
         { className: 'botoes' },
+        menos && ids.length === 1 && botao(`Cobrar ${emReais(resto)}`, 'cheio', () => acoes.parte(id, ids[0])),
         botao(menos ? 'Aceitar assim' : 'Dar baixa', menos ? 'leve' : 'cheio', () => acoes.baixa(id, ids)),
-        botao(menos ? 'Ainda deve' : 'Não é', 'leve', () => acoes.recusa(id, ids)),
+        botao('Não é', 'leve', () => acoes.recusa(id, ids)),
       ),
     ),
   )

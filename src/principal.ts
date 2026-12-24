@@ -30,7 +30,10 @@ let textoLista = ''
 let lista: Cobranca[] = []
 let respostas: Respostas = new Map()
 let recusas: Recusas = new Map()
+/** Quem pagou uma parte e ainda deve o resto: cobrança, e as linhas do extrato com a parte paga. */
+let partes: Map<number, Lancamento[]> = new Map()
 let memoria: Memoria = {}
+let listaConferida = ''
 let jaRiscados = new Set<number>()
 let recadoExtrato = ''
 let recadoLista = ''
@@ -47,12 +50,23 @@ function mostra() {
   conferir.hidden = !montando
   if (montando) return mostraEntrada()
 
-  const r = casa(extrato, lista, { respostas, recusas, memoria })
+  const pagouParte = [...partes.values()].flat()
+  const devendo = lista.map((c) => ({ ...c, valor: c.valor - somaDe(partes.get(c.id) ?? []) }))
+  const jaSei = new Map([...respostas, ...pagouParte.map((l): [number, number[]] => [l.id, []])])
+  const r = casa(extrato, devendo, { respostas: jaSei, recusas, memoria })
   const pagos = new Set(r.pagos.map((p) => p.cobranca.id))
-  papelExtrato.replaceChildren(bobina(extrato, r))
+  papelExtrato.replaceChildren(bobina(extrato, r, pagouParte))
   const fim = Math.max(...extrato.map((l) => l.dia ?? 0))
   papelLista.replaceChildren(
-    caderno(r, fim, new Set([...pagos].filter((id) => !jaRiscados.has(id))), {
+    caderno(r, { fim, novos: new Set([...pagos].filter((id) => !jaRiscados.has(id))), partes, noAlto: exemplo ? 2 : 0 }, {
+      parte: (id, quem) => {
+        partes.set(quem, [...(partes.get(quem) ?? []), extrato.find((l) => l.id === id)!])
+        mostra()
+      },
+      desfazParte: (quem) => {
+        partes.delete(quem)
+        mostra()
+      },
       baixa: (id, quem) => {
         respostas.set(id, quem)
         aprende(id, quem)
@@ -94,13 +108,16 @@ function aprende(id: number, quem: number[]) {
   salva()
 }
 
+const somaDe = (l: Lancamento[]) => l.reduce((s, x) => s + x.valor, 0)
+
 const salva = () => {
   if (!exemplo && textoLista.trim()) guarda({ lista: textoLista, memoria })
 }
 
 function saida(r: Resultado) {
   const { faltam } = separa(r)
-  const copia = botao('Copiar quem falta', 'cheio', async () => {
+  const duvidas = r.duvidas.length
+  const copia = botao('Copiar quem falta', duvidas ? 'leve' : 'cheio', async () => {
     const texto = textoDeCobranca(faltam)
     try {
       await navigator.clipboard.writeText(texto)
@@ -113,6 +130,9 @@ function saida(r: Resultado) {
   return cria(
     'div',
     { className: 'saida botoes' },
+    faltam.length > 0 &&
+      duvidas > 0 &&
+      cria('p', {}, duvidas === 1 ? 'Resolva a dúvida antes de cobrar. O pagamento pode ser de alguém desta lista.' : `Resolva as ${duvidas} dúvidas antes de cobrar. Um pagamento pode ser de alguém desta lista.`),
     faltam.length > 0 && copia,
     botao('Baixar planilha', 'leve', () => baixaPlanilha(r)),
     !exemplo &&
@@ -128,16 +148,17 @@ function baixaPlanilha(r: Resultado) {
   const deQuem = new Set(faltam.map((c) => c.id))
   const linhas = lista.map((c) => {
     const p = r.pagos.find((p) => p.cobranca.id === c.id)
-    const pago = p?.lancamentos.reduce((s, l) => s + l.valor, 0)
-    const quando = p?.lancamentos[0].dia
+    const linhas = [...(partes.get(c.id) ?? []), ...(p?.lancamentos ?? [])]
+    const pago = linhas.length ? somaDe(linhas) : undefined
+    const quando = linhas.at(-1)?.dia
     return [
       c.nome,
       numero(c.valor),
       c.vence === null ? '' : emDiaMes(c.vence),
-      p ? 'pagou' : deQuem.has(c.id) ? 'não pagou' : 'conferir',
+      p ? 'pagou' : partes.has(c.id) ? 'pagou parte' : deQuem.has(c.id) ? 'não pagou' : 'conferir',
       pago === undefined ? '' : numero(pago),
       quando === null || quando === undefined ? '' : emDiaMes(quando),
-      p ? p.lancamentos.map((l) => l.texto).join(' + ') : (r.avisos.get(c.id) ?? ''),
+      linhas.length ? linhas.map((l) => l.texto).join(' + ') : (r.avisos.get(c.id) ?? ''),
     ]
   })
   const csv = emCsv([['Nome', 'Valor', 'Vencimento', 'Situação', 'Pago', 'Data', 'No extrato'], ...linhas])
@@ -202,12 +223,23 @@ function contaLista() {
   const escritas = textoLista.split('\n').filter((l) => l.trim()).length
   if (recado && !recadoLista)
     recado.textContent = lista.length
-      ? `${lista.length} ${lista.length === 1 ? 'pessoa' : 'pessoas'}, ${emReais(lista.reduce((s, c) => s + c.valor, 0))}`
+      ? `${lista.length} ${lista.length === 1 ? 'pessoa' : 'pessoas'}, ${emReais(lista.reduce((s, c) => s + c.valor, 0))}.${semValor()}`
       : escritas > 0
         ? 'Escreva o nome e o valor em cada linha.'
         : ''
   conferir.disabled = !lista.length || !extrato.length
   conferir.textContent = !extrato.length ? 'Falta o extrato' : !lista.length ? 'Falta a lista' : 'Conferir'
+}
+
+/** Linha sem valor não entra na conta. Melhor dizer o nome do que deixar a pessoa descobrir depois. */
+function semValor() {
+  const nomes = textoLista
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => /\p{L}{2}/u.test(l) && !/^(nome|cliente|aluno|total)\b/i.test(l) && !leLista(l, extrato).length)
+  if (!nomes.length) return ''
+  const resto = nomes.length > 2 ? ` e mais ${nomes.length - 2}` : ''
+  return ` Falta o valor de ${nomes.slice(0, 2).map((n) => n.slice(0, 40)).join(nomes.length === 2 ? ' e ' : ', ')}${resto}.`
 }
 
 function recebeExtrato(bruto: Parameters<typeof leExtrato>[0]) {
@@ -216,8 +248,7 @@ function recebeExtrato(bruto: Parameters<typeof leExtrato>[0]) {
   if (lido.length) {
     recadoExtrato = lido.length > LIMITE_LINHAS ? 'Esse extrato é grande demais. Exporte um período menor.' : ''
     extrato = recadoExtrato ? [] : lido
-    respostas = new Map()
-    recusas = new Map()
+    esqueceRespostas()
     mostra()
     return
   }
@@ -259,10 +290,15 @@ function comecaOsMeus() {
   extrato = []
   textoLista = g?.lista ?? ''
   memoria = g?.memoria ?? {}
-  respostas = new Map()
-  recusas = new Map()
+  esqueceRespostas()
   jaRiscados = new Set()
   recadoExtrato = recadoLista = ''
+}
+
+function esqueceRespostas() {
+  respostas = new Map()
+  recusas = new Map()
+  partes = new Map()
 }
 
 comecar.onclick = () => {
@@ -273,6 +309,9 @@ comecar.onclick = () => {
 }
 
 conferir.onclick = () => {
+  // As respostas apontam para a posição de cada pessoa. Lista mudada, posição mudada.
+  if (textoLista !== listaConferida) esqueceRespostas()
+  listaConferida = textoLista
   lista = acertaMes(leLista(textoLista, extrato), extrato)
   montando = false
   jaRiscados = new Set()

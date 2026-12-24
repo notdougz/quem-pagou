@@ -1,7 +1,7 @@
 Options -Indexes
 DirectoryIndex index.html
 AddType font/woff2 .woff2
-AddType text/javascript .js
+AddType text/javascript .js .mjs
 
 <IfModule mod_rewrite.c>
   RewriteEngine On

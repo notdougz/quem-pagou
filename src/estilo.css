@@ -1,6 +1,13 @@
 @import '@fontsource-variable/familjen-grotesk';
 @import '@fontsource-variable/sometype-mono';
 
+/* Enquanto a fonte não chega, a de reserva ocupa a mesma largura e a página não pula. */
+@font-face {
+  font-family: 'Reserva';
+  src: local('Arial'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 91.5%;
+}
+
 :root {
   --mesa: #f6c9d2;
   --folha: #ffffff;
@@ -13,7 +20,7 @@
   --vermelha: #cf1f38;
   --linha: 52px;
   color-scheme: light;
-  font-family: 'Familjen Grotesk Variable', system-ui, sans-serif;
+  font-family: 'Familjen Grotesk Variable', 'Reserva', system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.4;
   color: var(--tinta);
@@ -295,8 +302,8 @@ h2 {
 }
 
 .desfazer {
-  margin-left: 10px;
-  padding: 4px;
+  margin: -10px 0 -10px 2px;
+  padding: 12px 10px;
   border: 0;
   background: none;
   text-decoration: underline;
@@ -368,6 +375,14 @@ select {
 
 .saida {
   margin-top: 18px;
+}
+
+.saida p {
+  flex-basis: 100%;
+  margin: 0 0 4px;
+  max-width: 44ch;
+  font-size: 0.95rem;
+  color: var(--fraca);
 }
 
 /* O extrato, com a borda picotada da bobina */

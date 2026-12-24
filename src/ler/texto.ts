@@ -54,6 +54,8 @@ export function extratoDoTexto(texto: string, ano: number): Omit<Lancamento, 'id
     }
     // Com duas quantias na linha, a segunda é o saldo.
     const v = valores[0]
+    // Linha com data e nome já está completa: o que veio antes era título.
+    if (data && data.inicio < 6 && /\p{L}{2}/u.test(semData.slice(0, v.inicio))) pendente = ''
     const descricao = `${pendente} ${semData.slice(0, v.inicio)} ${semData.slice(valores.at(-1)!.fim)}`.replace(/\s+/g, ' ').trim()
     pendente = ''
     if (!v.valor) continue

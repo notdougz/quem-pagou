@@ -91,7 +91,7 @@ Saldo do dia 1.350,00`
   })
 
   it('texto com data, valor e saldo na mesma linha', () => {
-    expect(resumo('10/12/2026 PIX RECEBIDO MARIA SOUZA 150,00 1.150,00\n11/12/2026 PIX ENVIADO LOJA 20,00 D 1.130,00')).toEqual([
+    expect(resumo('Banco Exemplo\nExtrato de 01/12/2026 a 31/12/2026\n10/12/2026 PIX RECEBIDO MARIA SOUZA 150,00 1.150,00\n11/12/2026 PIX ENVIADO LOJA 20,00 D 1.130,00')).toEqual([
       [d(12, 10), 15000, 'PIX RECEBIDO MARIA SOUZA'],
       [d(12, 11), -2000, 'PIX ENVIADO LOJA'],
     ])

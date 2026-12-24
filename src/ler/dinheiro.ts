@@ -53,4 +53,5 @@ export function leDinheiro(bruto: string): Centavos | null {
 
 const formato = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-export const emReais = (v: Centavos) => formato.format(v / 100).replace(/\u00a0/g, ' ')
+/** O espaço entre R$ e o número não quebra a linha. */
+export const emReais = (v: Centavos) => formato.format(v / 100)

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quem Pagou? O extrato do banco contra a sua lista</title>
+    <meta
+      name="description"
+      content="Jogue o extrato do banco e a lista de quem precisa te pagar. O site risca quem pagou e mostra quem falta. Grátis, sem cadastro, sem enviar nada."
+    />
+    <meta name="theme-color" content="#f6c9d2" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:url" content="https://quempagou.techdoug.com/" />
+    <meta property="og:title" content="Quem pagou?" />
+    <meta property="og:description" content="Jogue o extrato do banco e a sua lista. O site risca quem pagou. Grátis, sem cadastro." />
+    <meta property="og:image" content="https://quempagou.techdoug.com/compartilhar.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://quempagou.techdoug.com/" />
+    <link rel="icon" href="/icone.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/estilo.css" />
+  </head>
+  <body>
+    <main>
+      <header class="abertura">
+        <h1>Quem pagou?</h1>
+        <p>Jogue o extrato do banco e a sua lista. O site risca quem pagou.</p>
+        <button type="button" class="forte" id="comecar">Usar os meus</button>
+      </header>
+
+      <div class="mesa" id="mesa">
+        <section class="caderno" id="papel-lista" aria-labelledby="titulo-lista">
+          <h2 id="titulo-lista">Quem precisa te pagar</h2>
+          <div id="lista"></div>
+        </section>
+        <section class="bobina" id="papel-extrato" aria-labelledby="titulo-extrato">
+          <h2 id="titulo-extrato">Extrato do banco</h2>
+          <div id="extrato"></div>
+        </section>
+      </div>
+      <button type="button" class="forte" id="conferir" hidden>Conferir</button>
+    </main>
+
+    <footer>
+      <details>
+        <summary>Como ele decide</summary>
+        <p>
+          Só risca quando o nome e o valor fecham e não existe outra explicação. Nome cortado pelo banco, parente que pagou no
+          lugar, valor diferente e nome repetido viram pergunta. Pix devolvido não conta.
+        </p>
+        <p>
+          Lê OFX, CSV, Excel, PDF e texto colado. Em mil comércios inventados, com o Pix escrito do jeito de sete bancos, deu 17.691
+          baixas e errou 20. Antes de cobrar alguém, confira o extrato.
+        </p>
+      </details>
+      <p>
+        Nada sai deste aparelho. A lista fica guardada aqui para o mês que vem, o extrato não.
+        <button type="button" id="apagar" hidden>Apagar o que ficou guardado</button>
+      </p>
+      <p>
+        Feito por <a href="https://techdoug.com">Douglas Oliveira</a>, com
+        <a href="https://github.com/notdougz/quem-pagou">código aberto</a>.
+      </p>
+    </footer>
+    <script type="module" src="/src/principal.ts"></script>
+  </body>
+</html>
